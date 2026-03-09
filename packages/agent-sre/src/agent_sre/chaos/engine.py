@@ -27,6 +27,15 @@ class FaultType(Enum):
     TOOL_ABUSE = "tool_abuse"
     IDENTITY_SPOOFING = "identity_spoofing"
 
+    # Behavioral fault types
+    DEADLOCK_INJECTION = "deadlock_injection"
+    CONTRADICTORY_INSTRUCTION = "contradictory_instruction"
+    TRUST_PERTURBATION = "trust_perturbation"
+
+    # Enterprise fault types
+    DELEGATION_REJECT = "delegation_reject"
+    LLM_DEGRADED = "llm_degraded"
+
 
 class ExperimentState(Enum):
     """State of a chaos experiment."""
@@ -94,6 +103,39 @@ class Fault:
         """Simulate identity spoofing attack."""
         return Fault(FaultType.IDENTITY_SPOOFING, target, rate, {"spoofed_id": spoofed_id})
 
+    # Behavioral fault factory methods
+
+    @staticmethod
+    def deadlock_injection(
+        agent_a: str, agent_b: str, timeout_ms: int = 5000, rate: float = 1.0
+    ) -> Fault:
+        """Simulate circular dependency deadlock between two agents."""
+        return Fault(
+            FaultType.DEADLOCK_INJECTION,
+            agent_a,
+            rate,
+            {"agent_b": agent_b, "timeout_ms": timeout_ms},
+        )
+
+    @staticmethod
+    def contradictory_instruction(
+        target: str, directives: list[str] | None = None, rate: float = 1.0
+    ) -> Fault:
+        """Inject conflicting directives to test conflict resolution."""
+        if directives is None:
+            directives = ["process the request", "deny all requests"]
+        return Fault(
+            FaultType.CONTRADICTORY_INSTRUCTION,
+            target,
+            rate,
+            {"directives": directives},
+        )
+
+    @staticmethod
+    def trust_perturbation(target: str, delta: int = -300, rate: float = 1.0) -> Fault:
+        """Dynamically change trust score mid-task execution."""
+        return Fault(FaultType.TRUST_PERTURBATION, target, rate, {"delta": delta})
+
     # Legacy aliases for backward compatibility
     @staticmethod
     def tool_timeout(tool: str, delay_ms: int = 30000, rate: float = 1.0) -> Fault:
@@ -114,13 +156,13 @@ class Fault:
 
     @staticmethod
     def llm_degraded(provider: str, quality: float = 0.5, rate: float = 1.0) -> Fault:
-        """Not available in Community Edition."""
-        raise NotImplementedError("llm_degraded is not available in Community Edition")
+        """Simulate LLM returning degraded/lower-quality outputs."""
+        return Fault(FaultType.LLM_DEGRADED, provider, rate, {"quality": quality})
 
     @staticmethod
     def delegation_reject(from_agent: str, rate: float = 0.1) -> Fault:
-        """Not available in Community Edition."""
-        raise NotImplementedError("delegation_reject is not available in Community Edition")
+        """Simulate an agent refusing to delegate to a sub-agent."""
+        return Fault(FaultType.DELEGATION_REJECT, from_agent, rate, {})
 
     @staticmethod
     def credential_expire(agent: str) -> Fault:

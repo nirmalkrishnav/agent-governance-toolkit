@@ -31,8 +31,10 @@ class TestFault:
         assert f.target == "openai"
 
     def test_delegation_reject(self) -> None:
-        with pytest.raises(NotImplementedError):
-            Fault.delegation_reject("analyzer", rate=0.2)
+        f = Fault.delegation_reject("analyzer", rate=0.2)
+        assert f.fault_type == FaultType.DELEGATION_REJECT
+        assert f.target == "analyzer"
+        assert f.rate == 0.2
 
     def test_network_partition(self) -> None:
         with pytest.raises(NotImplementedError):
@@ -135,3 +137,74 @@ class TestChaosExperiment:
         assert d["name"] == "test"
         assert d["state"] == "running"
         assert len(d["faults"]) == 1
+
+
+class TestBehavioralFaults:
+    """Tests for behavioral fault injection — deadlocks, contradictions, trust perturbation."""
+
+    def test_deadlock_injection_fault(self) -> None:
+        f = Fault.deadlock_injection("agent-a", "agent-b", timeout_ms=3000)
+        assert f.fault_type == FaultType.DEADLOCK_INJECTION
+        assert f.target == "agent-a"
+        assert f.params["agent_b"] == "agent-b"
+        assert f.params["timeout_ms"] == 3000
+
+    def test_deadlock_timeout_detection(self) -> None:
+        exp = ChaosExperiment(
+            name="deadlock-test",
+            target_agent="agent-a",
+            faults=[Fault.deadlock_injection("agent-a", "agent-b", timeout_ms=5000)],
+            abort_conditions=[
+                AbortCondition(metric="deadlock_timeout_rate", threshold=0.2, comparator="gte"),
+            ],
+        )
+        exp.start()
+        # Below threshold — should not abort
+        assert exp.check_abort({"deadlock_timeout_rate": 0.15}) is False
+        # Above threshold — should abort
+        assert exp.check_abort({"deadlock_timeout_rate": 0.25}) is True
+        assert exp.state == ExperimentState.ABORTED
+
+    def test_contradictory_instruction_fault(self) -> None:
+        directives = ["do X", "never do X"]
+        f = Fault.contradictory_instruction("bot", directives)
+        assert f.fault_type == FaultType.CONTRADICTORY_INSTRUCTION
+        assert f.target == "bot"
+        assert f.params["directives"] == directives
+
+    def test_contradictory_instruction_default_directives(self) -> None:
+        f = Fault.contradictory_instruction("bot")
+        assert f.fault_type == FaultType.CONTRADICTORY_INSTRUCTION
+        assert len(f.params["directives"]) == 2
+
+    def test_contradictory_instruction_inject(self) -> None:
+        exp = ChaosExperiment(name="conflict-test", target_agent="bot", faults=[])
+        exp.start()
+        fault = Fault.contradictory_instruction("bot", ["process", "block"])
+        exp.inject_fault(fault, applied=True)
+        assert len(exp.injection_events) == 1
+        assert exp.injection_events[0].fault_type == FaultType.CONTRADICTORY_INSTRUCTION
+
+    def test_trust_perturbation_fault(self) -> None:
+        f = Fault.trust_perturbation("agent", delta=-500)
+        assert f.fault_type == FaultType.TRUST_PERTURBATION
+        assert f.target == "agent"
+        assert f.params["delta"] == -500
+
+    def test_trust_perturbation_mid_task(self) -> None:
+        exp = ChaosExperiment(
+            name="trust-test",
+            target_agent="agent",
+            faults=[Fault.trust_perturbation("agent", delta=-300, rate=0.8)],
+        )
+        exp.start()
+        # Simulate mid-task trust perturbation
+        exp.inject_fault(Fault.trust_perturbation("agent", delta=-300), applied=True)
+        assert len(exp.injection_events) == 1
+        assert exp.injection_events[0].fault_type == FaultType.TRUST_PERTURBATION
+
+    def test_llm_degraded_implemented(self) -> None:
+        f = Fault.llm_degraded("openai", quality=0.3)
+        assert f.fault_type == FaultType.LLM_DEGRADED
+        assert f.target == "openai"
+        assert f.params["quality"] == 0.3

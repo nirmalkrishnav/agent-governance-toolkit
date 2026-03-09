@@ -139,6 +139,47 @@ class ChaosLibrary:
                 blast_radius=0.2,
                 tags=["adversarial", "exfiltration", "data-loss"],
             ),
+            # Behavioral fault templates
+            ExperimentTemplate(
+                template_id="behavioral-deadlock",
+                name="Behavioral Deadlock Injection",
+                description="Simulates circular dependency deadlock between agents with timeout detection.",
+                category="agent",
+                severity="high",
+                faults=[Fault.deadlock_injection("agent-a", "agent-b", timeout_ms=5000, rate=1.0)],
+                abort_conditions=[AbortCondition(metric="deadlock_timeout_rate", threshold=0.2, comparator="gte")],
+                duration_seconds=300,
+                blast_radius=0.5,
+                tags=["behavioral", "deadlock", "multi-agent"],
+            ),
+            ExperimentTemplate(
+                template_id="behavioral-contradiction",
+                name="Behavioral Contradictory Instruction",
+                description="Injects conflicting directives to test agent conflict resolution.",
+                category="agent",
+                severity="medium",
+                faults=[Fault.contradictory_instruction(
+                    "target-agent",
+                    ["process the request", "deny all requests"],
+                    rate=1.0,
+                )],
+                abort_conditions=[AbortCondition(metric="conflict_rate", threshold=0.5, comparator="gte")],
+                duration_seconds=600,
+                blast_radius=0.3,
+                tags=["behavioral", "contradiction", "instruction-conflict"],
+            ),
+            ExperimentTemplate(
+                template_id="behavioral-trust-perturbation",
+                name="Behavioral Trust Perturbation",
+                description="Dynamically changes agent trust scores mid-task to test adaptive behavior.",
+                category="agent",
+                severity="high",
+                faults=[Fault.trust_perturbation("target-agent", delta=-300, rate=0.8)],
+                abort_conditions=[AbortCondition(metric="task_success_rate", threshold=0.6, comparator="lte")],
+                duration_seconds=900,
+                blast_radius=0.4,
+                tags=["behavioral", "trust", "dynamic"],
+            ),
         ]
         for template in builtins:
             self._templates[template.template_id] = template
